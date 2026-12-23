@@ -60,6 +60,9 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="FormLink.cs" />
+    <Compile Include="DomainRules.cs" />
+    <Compile Include="DbUi.cs" />
+    <Compile Include="BankAccountsDialog.cs" />
     <Compile Include="FrmBankProcesses.cs">
       <SubType>Form</SubType>
     </Compile>

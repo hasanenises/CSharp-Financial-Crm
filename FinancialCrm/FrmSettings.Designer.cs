@@ -420,12 +420,10 @@
 		private System.Windows.Forms.Panel panel4;
 		private System.Windows.Forms.DataGridView dataGridView1;
 		private System.Windows.Forms.Panel panel3;
-		private System.Windows.Forms.TextBox label3;
 		private System.Windows.Forms.Label lbl1;
 		private System.Windows.Forms.Button btnUpdate;
 		private System.Windows.Forms.Button btnDelete;
 		private System.Windows.Forms.Button btnCreate;
-		private System.Windows.Forms.TextBox label4;
 		private System.Windows.Forms.Label lbl2;
 		private System.Windows.Forms.Label label2;
 		private System.Windows.Forms.TextBox txtPassword;
