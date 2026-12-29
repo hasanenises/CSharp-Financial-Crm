@@ -4,6 +4,8 @@
 
 Financial CRM brings your bank accounts, balances, transactions, expenses and bills together, helping you understand where your money goes and stay organized.
 
+**Technology:** C# · Windows Forms · Entity Framework · SQL Server
+
 ## What you can do
 
 - View balance and bill summaries on a single dashboard.
