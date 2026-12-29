@@ -1,0 +1,138 @@
+name: Windows ready package
+on:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/windows-package.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: microsoft/setup-msbuild@v2
+      - uses: NuGet/setup-nuget@v2
+      - name: Restore and build
+        shell: pwsh
+        run: |
+          nuget restore FinancialCrm/packages.config -PackagesDirectory packages
+          if ($LASTEXITCODE -ne 0) { throw 'Restore failed' }
+          msbuild FinancialCrm/FinancialCrm.csproj /p:Configuration=Release /m
+          if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          dotnet run --project tests/FinancialCrm.Tests --configuration Release
+          if ($LASTEXITCODE -ne 0) { throw 'Regression checks failed' }
+      - name: Collect runtime files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path package | Out-Null
+          $names = @('FinancialCrm.exe','FinancialCrm.exe.config','EntityFramework.dll','EntityFramework.SqlServer.dll')
+          foreach ($name in $names) {
+            $source = Join-Path 'FinancialCrm/bin/Release' $name
+            if (!(Test-Path -LiteralPath $source)) { throw "Required runtime file not found: $name" }
+            Copy-Item -LiteralPath $source -Destination package
+          }
+          Copy-Item -LiteralPath database/setup.sql -Destination package/setup.sql
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/dotnet/ef6/v6.5.2/LICENSE.txt' -OutFile package/EntityFramework-LICENSE.txt
+          @'
+          Financial CRM — Windows
+
+          Requires Windows with .NET Framework 4.7.2 or later, SQL Server Express
+          or LocalDB, and a prepared FinancialCrmDb database. No Visual Studio or
+          command prompt is needed to use the prebuilt application.
+
+          1. Extract this entire ZIP to a regular folder.
+          2. Install the free SQL Server Express and SSMS if not already installed.
+          3. In SSMS, connect to .\SQLEXPRESS with Windows Authentication, open
+             setup.sql and select Execute for a new database.
+             Existing database users must back up and review their database first;
+             the script can update the original password column.
+          4. Double-click FinancialCrm.exe. Create your own account if prompted.
+
+          LocalDB alternative: use (localdb)\MSSQLLocalDB in SSMS, execute the
+          same setup script against that instance and change only the data source
+          in FinancialCrm.exe.config to (localdb)\MSSQLLocalDB.
+
+          No financial records or credentials ship in the ZIP. SQL Server must
+          be configured before the app works. This package is unsigned; Windows
+          may show a publisher warning.
+
+          Source and full guide:
+          https://github.com/hasanenises/CSharp-Financial-Crm
+          '@ | Set-Content -LiteralPath package/START-HERE.txt -Encoding UTF8
+      - name: Verify the shipped model on isolated LocalDB
+        shell: powershell
+        run: |
+          $tool = Get-Command SqlLocalDB.exe -ErrorAction SilentlyContinue
+          if ($tool) { $localdb = $tool.Source }
+          else {
+            $found = Get-ChildItem 'C:\Program Files\Microsoft SQL Server\*\Tools\Binn\SqlLocalDB.exe' -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+            if (!$found) { throw 'LocalDB runtime is unavailable; package not published' }
+            $localdb = $found.FullName
+          }
+          $instance = 'FinancialPackage_' + [Guid]::NewGuid().ToString('N').Substring(0,8)
+          & $localdb create $instance
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to create isolated LocalDB' }
+          try {
+            & $localdb start $instance
+            if ($LASTEXITCODE -ne 0) { throw 'Unable to start isolated LocalDB' }
+            $connection = New-Object System.Data.SqlClient.SqlConnection
+            $connection.ConnectionString = "Data Source=(localdb)\$instance;Integrated Security=True;Initial Catalog=master;Connect Timeout=30"
+            try {
+              $connection.Open()
+              $sql = Get-Content -LiteralPath package/setup.sql -Raw -Encoding UTF8
+              foreach ($batch in ($sql -split '(?im)^\s*GO\s*$')) {
+                if (![string]::IsNullOrWhiteSpace($batch)) {
+                  $command = $connection.CreateCommand()
+                  try { $command.CommandText = $batch; $command.CommandTimeout = 60; $null = $command.ExecuteNonQuery() }
+                  finally { $command.Dispose() }
+                }
+              }
+            } finally { $connection.Dispose() }
+            $scratch = Join-Path $env:RUNNER_TEMP 'financial-package-probe'
+            New-Item -ItemType Directory -Path $scratch -ErrorAction Stop | Out-Null
+            Copy-Item -Path package/* -Destination $scratch
+            $cfg = Join-Path $scratch 'FinancialCrm.exe.config'
+            [xml]$xml = Get-Content -LiteralPath $cfg -Raw -Encoding UTF8
+            $node = $xml.configuration.connectionStrings.add | Where-Object { $_.name -eq 'FinancialCrmDbEntities' }
+            if (!$node -or !$node.connectionString.Contains('data source=.\SQLEXPRESS')) { throw 'Unexpected default connection' }
+            $node.connectionString = $node.connectionString.Replace('data source=.\SQLEXPRESS', ('data source=(localdb)\'+$instance))
+            $probeConfig = Join-Path $scratch 'WindowsPackageCheck.exe.config'
+            $xml.Save($probeConfig)
+            $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+            $probe = Join-Path $scratch 'WindowsPackageCheck.exe'
+            $app = Join-Path $scratch 'FinancialCrm.exe'
+            $ef = Join-Path $scratch 'EntityFramework.dll'
+            $efsql = Join-Path $scratch 'EntityFramework.SqlServer.dll'
+            & $csc /nologo /target:exe /platform:x64 "/r:$app" "/r:$ef" "/r:$efsql" /r:System.Data.dll "/out:$probe" tests/WindowsPackageCheck.cs
+            if ($LASTEXITCODE -ne 0) { throw 'Database probe compilation failed' }
+            & $probe
+            if ($LASTEXITCODE -ne 0) { throw 'Financial CRM model could not read the fresh schema' }
+          } finally {
+            & $localdb stop $instance
+            & $localdb delete $instance
+          }
+      - name: Make Windows ZIP
+        shell: pwsh
+        run: Compress-Archive -Path package/* -DestinationPath Financial-CRM-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Financial-CRM-Windows
+          path: Financial-CRM-Windows.zip
+      - name: Publish ready Windows package
+        if: github.ref == 'refs/heads/master'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v1.1.0-windows --repo "${{ github.repository }}"
+          if ($LASTEXITCODE -eq 0) { throw 'Release already exists; do not overwrite its files' }
+          gh release create v1.1.0-windows Financial-CRM-Windows.zip --target "${{ github.sha }}" --title "Financial CRM — Windows package" --notes "Prebuilt desktop application with runtime DLLs, database setup and a quick-start guide. Requires .NET Framework 4.7.2+ and SQL Server Express or LocalDB. Prepare the local database as described in START-HERE.txt, then double-click FinancialCrm.exe. The ZIP contains no credentials or personal finance data. The EXE is unsigned; Windows may show a publisher warning." --repo "${{ github.repository }}"
+          if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }
