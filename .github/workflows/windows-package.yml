@@ -111,7 +111,8 @@ jobs:
             $app = Join-Path $scratch 'FinancialCrm.exe'
             $ef = Join-Path $scratch 'EntityFramework.dll'
             $efsql = Join-Path $scratch 'EntityFramework.SqlServer.dll'
-            & $csc /nologo /target:exe /platform:x64 "/r:$app" "/r:$ef" "/r:$efsql" /r:System.Data.dll "/out:$probe" tests/WindowsPackageCheck.cs
+            $probeSource = Join-Path $PWD "tests\WindowsPackageCheck.cs"
+            & $csc /nologo /target:exe /platform:x64 "/r:$app" "/r:$ef" "/r:$efsql" /r:System.Data.dll "/out:$probe" $probeSource
             if ($LASTEXITCODE -ne 0) { throw 'Database probe compilation failed' }
             & $probe
             if ($LASTEXITCODE -ne 0) { throw 'Financial CRM model could not read the fresh schema' }
