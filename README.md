@@ -24,3 +24,7 @@ Already using Financial CRM? Follow the upgrade instructions in the setup guide 
 Financial CRM displays amounts in TRY and works with your own local database. Expenses and bills are tracking records; use Bank Processes to record withdrawals from bank accounts. The application does not connect to real banks or make payments.
 
 This is a personal finance tracking project, not an audited accounting system. Users share the local database with equal application privileges.
+
+## Technologies
+
+C#, Windows Forms, Entity Framework 6, SQL Server.
