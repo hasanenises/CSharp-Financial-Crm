@@ -17,9 +17,13 @@ Financial CRM brings your bank accounts, balances, transactions, expenses and bi
 
 ## Getting started
 
-Use the [local setup guide](docs/LOCAL-SETUP.md) to prepare the application on Windows. On your first launch, create your own user account, then add an opening deposit and start tracking transactions.
+**[Download the Windows package](https://github.com/hasanenises/CSharp-Financial-Crm/releases/latest/download/Financial-CRM-Windows.zip)**
 
-Already using Financial CRM? Follow the upgrade instructions in the setup guide before opening an existing database.
+1. Extract the complete ZIP. It includes the native Windows app, required library files and database setup guide.
+2. Prepare your local SQL Server Express or LocalDB database using `START-HERE.txt` and the included schema.
+3. Double-click **FinancialCrm.exe** and create your own user account on first use. Add an opening deposit and start tracking transactions.
+
+Requires .NET Framework 4.7.2 or later and a prepared local database. No Visual Studio or command prompt is needed for the ready application. Already using Financial CRM? Back up your database and follow the [local setup and upgrade guide](docs/LOCAL-SETUP.md) before opening an existing database.
 
 ## Good to know
 
